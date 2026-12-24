@@ -1192,7 +1192,7 @@ const FMTS={
   pdf:{n:'PDF 打印版',ds:'A4 排版，适合存档、报送与打印',ic:'PDF'},
   word:{n:'Word 文档',ds:'.doc，可直接在 Word 里编辑批注',ic:'DOC'},
   wechat:{n:'公众号格式',ds:'内联样式富文本，粘贴进公众号编辑器',ic:'WX'},
-  weekly:{n:'周报 · 一周央媒看济宁',ds:'齐鲁晚报济宁融媒体例：按周取稿、分媒体编排，公众号长图文 / PDF 通用',ic:'周报'}
+  weekly:{n:'周报 · 一周央媒看济宁',ds:'齐鲁晚报济宁融媒体例：按周取稿、只收七大央媒，省媒不列入',ic:'周报'}
 };
 /* ---- 周报（一周央媒看济宁）辅助 ---- */
 function dayAdd(dstr,n){
@@ -1216,7 +1216,8 @@ function currentWeek(){
   return ws.find(o=>o.k===state.rep.week) || ws[0];
 }
 function weekRows(o){
-  return D.A.filter(a=>a.d>=o.from && a.d<=o.to).sort((a,b)=>a.g.localeCompare(b.g)||a.d.localeCompare(b.d));
+  // 周报口径：只取七大央媒「点名济宁」计入稿；省媒（大众日报/齐鲁晚报/山东台）与未计入稿一律不进周报
+  return D.C.filter(a=>a.d>=o.from && a.d<=o.to).sort((a,b)=>a.g.localeCompare(b.g)||a.d.localeCompare(b.d));
 }
 function weeklyHook(rows){
   const manual=(state.rep.hook||'').trim();
@@ -1334,7 +1335,7 @@ footer .note{margin-top:12px;font-size:12.5px;color:#6b7684;line-height:1.9}
     ${secs}
     <footer>
       <div class="sign">${esc(r.sign)}</div>
-      <div class="note">口径说明：收录范围为 6 家中央主要媒体总网及其山东频道、客户端，按发布时间落在 ${o.from} 至 ${o.to} 窗口内计；原创判定以页面来源节点、meta 与页脚来源行为准，地方供稿单独标注「转载」；抖音条目为社交端线索，不作原创判定、不计入刊发篇数。每条均附原文链接，可按日期回溯核验。<br>数据版本：${esc(DATA.meta.audit||'')}　生成于 ${esc(DATA.meta.generated||'')}</div>
+      <div class="note">口径说明：收录范围为 7 家中央主要媒体（人民日报、新华社、中央广播电视总台、光明日报、经济日报、中国新闻社、中国日报）总网及其山东频道、客户端，按发布时间落在 ${o.from} 至 ${o.to} 窗口内计；省级媒体（大众日报、齐鲁晚报、山东广播电视台）另册统计，不计入本刊；原创判定以页面来源节点、meta 与页脚来源行为准，地方供稿单独标注「转载」；抖音条目为社交端线索，不作原创判定、不计入刊发篇数。每条均附原文链接，可按日期回溯核验。<br>数据版本：${esc(DATA.meta.audit||'')}　生成于 ${esc(DATA.meta.generated||'')}</div>
     </footer>
   </main>
 </div>
@@ -1357,7 +1358,7 @@ function viewReport(){
   <div class="grid" style="gap:16px">
     <div>
       <h2 class="serif" style="font-size:22px;font-weight:600;color:var(--ink);letter-spacing:0">生成简报</h2>
-      <div style="color:var(--mut);font-size:13px;margin-top:4px">五种形态同源：都取自「点名济宁」的 ${rows.length} 篇稿件与同一套统计口径；周报按周切窗，版式对齐「一周央媒看济宁」栏目。</div></div>
+      <div style="color:var(--mut);font-size:13px;margin-top:4px">前四种形态取自「点名济宁」的 ${rows.length} 篇央媒稿件与同一套统计口径；第五种周报按周切窗、只取七大央媒，省级媒体不进周报。</div></div>
 
     <div class="rep-grid">
       <div style="display:flex;flex-direction:column;gap:16px">
