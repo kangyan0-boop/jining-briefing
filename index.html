@@ -111,6 +111,26 @@ body.ready #appShell{display:flex!important}
 .legend i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:5px}
 
 /* 分布条 */
+/* 县市区柱状图 */
+.xq-wrap{width:100%}
+.xq-plot{display:grid;gap:8px;align-items:end;height:136px;border-bottom:1px solid var(--line);padding-bottom:0}
+.xq-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:4px}
+.xq-v{font-size:11px;color:var(--mut);font-variant-numeric:tabular-nums;line-height:1}
+.xq-bar{width:100%;max-width:48px;background:rgba(15,33,53,.3);border-radius:2px 2px 0 0}
+.xq-bar.top{background:var(--accent)}
+.xq-axis{display:grid;gap:8px;margin-top:8px}
+.xq-axis span{font-size:11.5px;color:#4b5565;text-align:center;line-height:1.35}
+.chart-note{font-size:11px;color:var(--mut);line-height:1.7;margin-top:10px}
+
+/* 发稿节奏：每日竖柱 + 日刻度 */
+.rhythm{width:100%}
+.rhythm-plot{display:grid;gap:3px;align-items:end;height:150px;border-bottom:1px solid var(--line)}
+.rb-col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;gap:2px}
+.rb-v{font-size:10px;color:var(--mut);line-height:1;font-variant-numeric:tabular-nums}
+.rb-bar{width:100%;background:rgba(15,33,53,.3);border-radius:1px 1px 0 0;min-height:2px}
+.rb-bar.peak{background:var(--accent)}
+.rhythm-axis{display:grid;gap:3px;margin-top:6px;border-top:1px solid var(--line);padding-top:5px}
+.rhythm-axis span{font-size:10px;color:var(--mut);text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 .prov-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 .bars{display:flex;flex-direction:column;gap:10px}
 .bar-row{display:grid;grid-template-columns:104px 1fr 34px;align-items:center;gap:12px;font-size:12.5px;color:#3d4652}
@@ -311,6 +331,11 @@ td.t a:hover{color:var(--navy3)}
   .kpis{grid-template-columns:repeat(2,1fr)!important}
   html,body{overflow-x:hidden}
   .heat,.heat2,.fmt,.src-grid,.prov-grid{grid-template-columns:1fr!important}
+  .xq-wrap{max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+  .xq-plot,.xq-axis{width:620px;min-width:0}
+  .rhythm-plot,.rhythm-axis{gap:2px}
+  .xq-plot,.xq-axis{gap:6px}
+  .rhythm-axis span{font-size:9.5px}
   .est{grid-template-columns:1fr 1fr}
   .top-actions{gap:6px}
   .top-actions .btn{padding:7px 10px;font-size:12px}
@@ -328,6 +353,10 @@ td.t a:hover{color:var(--navy3)}
   .menu-btn{display:inline-flex!important}
 }
 .menu-btn{display:none;border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 9px}
+@media (max-width:560px){
+  .rb-v{display:none}
+  .rhythm-axis span{font-size:9px}
+}
 @media print{
   .side,.topbar,.no-print{display:none!important}
   .content{padding:0}
@@ -476,10 +505,30 @@ function viewOverview(){
   const {A,C,groups,county,days,orig,origAll,reprint,sd,dy,mention,head,prov,pvOrig,PVG}=D;
   const mediaOrder = DATA.stats.map(s=>s.group);
   const maxG = Math.max(...Object.values(groups),1);
-  const countySorted = Object.entries(county).filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]);
-  const maxC = Math.max(...countySorted.map(x=>x[1]),1);
-  const dayKeys = Object.keys(days).sort();
+  // 11 个县市区 + 3 个功能区，按行政序列固定
+  const XQ = [['任城区','任城'],['兖州区','兖州'],['曲阜市','曲阜'],['邹城市','邹城'],['微山县','微山'],
+    ['鱼台县','鱼台'],['金乡县','金乡'],['嘉祥县','嘉祥'],['汶上县','汶上'],['泗水县','泗水'],['梁山县','梁山'],
+    ['太白湖新区','太白湖'],['济宁高新区','高新区'],['济宁经开区','经开区']];
+  const xq = XQ.map(([label,k])=>({label, v:county[k]||0}));
+  const xqMax = Math.max(...xq.map(x=>x.v),1);
+  const xqCovered = xq.filter(x=>x.v>0).length;
+  const xqTotal = xq.reduce((n,x)=>n+x.v,0);
+  const genericJining = county['济宁']||0;
+  const ipList = [['孔子','孔子'],['尼山','尼山'],['孔子博物馆','孔子博物馆'],['微山湖','微山湖'],
+    ['南四湖','南四湖'],['大运河','大运河'],['运河之都','运河之都']]
+    .map(([label,k])=>({label, v:county[k]||0})).filter(x=>x.v>0).sort((a,b)=>b.v-a.v);
+  const ipMax = Math.max(...ipList.map(x=>x.v),1);
+  // 连续日期序列（含无稿日），横轴按天铺满
+  const dayKeys = (()=>{
+    const [y,m,d]=DATA.meta.start.split('-').map(Number);
+    const out=[]; const t=new Date(Date.UTC(y,m-1,d));
+    const end=new Date(DATA.meta.end+'T00:00:00Z');
+    while(t<=end){ out.push(t.toISOString().slice(0,10)); t.setUTCDate(t.getUTCDate()+1); }
+    return out;
+  })();
   const maxDay = Math.max(...Object.values(days),1);
+  const avgDay = (C.length/dayKeys.length).toFixed(1);
+  const dayStep = dayKeys.length<=12?1:Math.ceil(dayKeys.length/12);
   const latest = [...C].sort((a,b)=>b.d.localeCompare(a.d)).slice(0,8);
   const themeMap = {};
   const THEMES = [['文化文旅',['孔子','尼山','曲阜','儒','文旅','文化','非遗','博物馆','雅乐','景区','运河']],
@@ -490,16 +539,7 @@ function viewOverview(){
     ['对外开放',['法国','韩国','纽约','海外','国际','外国','出口','游学']]];
   THEMES.forEach(([n,ks])=>{ themeMap[n]=A.filter(a=>ks.some(k=>(a.t+a.sm).includes(k))).length });
 
-  const spark = (()=>{
-    if(!dayKeys.length) return '';
-    const w=100, h=40, step=dayKeys.length>1?w/(dayKeys.length-1):w;
-    const pts=dayKeys.map((k,i)=>`${(i*step).toFixed(2)},${(h-(days[k]/maxDay)*(h-4)).toFixed(2)}`).join(' ');
-    const area=`0,${h} `+pts+` ${w},${h}`;
-    return `<svg class="spark" viewBox="0 0 100 44" preserveAspectRatio="none">
-      <polygon points="${area}" fill="rgba(15,33,53,.05)"/>
-      <polyline points="${pts}" fill="none" stroke="#0f2135" stroke-width="1.1" vector-effect="non-scaling-stroke"/>
-    </svg>`;
-  })();
+
 
   return `
   <div class="grid" style="grid-template-columns:1fr;gap:16px">
@@ -536,6 +576,25 @@ function viewOverview(){
       </div>
     </div>
 
+    <div class="card">
+      <div class="card-h"><h3>县市区报道分布</h3><span class="sub">按点名词命中篇数 · 一稿可命中多地</span>
+        <div class="right"><span class="pill">覆盖 ${xqCovered} / 14</span><span class="pill">县市区命中合计 ${xqTotal}</span></div></div>
+      <div class="card-b">
+        <div class="xq-wrap">
+          <div class="xq-plot" style="grid-template-columns:repeat(${xq.length},1fr)">
+            ${xq.map(x=>`<div class="xq-col" title="${esc(x.label)} · ${x.v} 篇">
+              <span class="xq-v">${x.v||''}</span>
+              <div class="xq-bar${x.v&&x.v===xqMax?' top':''}" style="height:${x.v?Math.max(3,Math.round(x.v/xqMax*112)):2}px"></div>
+            </div>`).join('')}
+          </div>
+          <div class="xq-axis" style="grid-template-columns:repeat(${xq.length},1fr)">
+            ${xq.map(x=>`<span>${esc(x.label)}</span>`).join('')}
+          </div>
+        </div>
+        <div class="chart-note">一稿可同时点名多个县区，故各项不可相加；另有 ${genericJining} 篇只出现「济宁」而未落到具体县区，未计入上表；显示为 0 的县区本期无点名稿。</div>
+      </div>
+    </div>
+
     <div class="grid" style="grid-template-columns:1.05fr .95fr">
       <div class="card">
         <div class="card-h"><h3>各媒体收录分布</h3><span class="sub">单位：篇</span>
@@ -548,21 +607,34 @@ function viewOverview(){
       </div>
 
       <div class="card">
-        <div class="card-h"><h3>区县 / IP 热度</h3><span class="sub">命中稿件数</span></div>
-        <div class="card-b"><div class="heat">
-          ${countySorted.map(([k,v],i)=>`<div class="bar-row"><span>${esc(k)}</span>
-            <div class="bar-track"><div class="bar-fill" style="width:${(v/maxC*100).toFixed(1)}%;background:${i===0?'var(--accent)':'rgba(15,33,53,.34)'}"></div></div>
-            <span class="bar-n">${v}</span></div>`).join('')}
-        </div></div>
+        <div class="card-h"><h3>文化 IP 命中</h3><span class="sub">一稿可含多个 IP</span></div>
+        <div class="card-b">
+          ${ipList.length?`<div class="bars">
+            ${ipList.map((x,i)=>`<div class="bar-row"><span>${esc(x.label)}</span>
+              <div class="bar-track"><div class="bar-fill" style="width:${(x.v/ipMax*100).toFixed(1)}%;background:${i===0?'var(--accent)':'rgba(15,33,53,.34)'}"></div></div>
+              <span class="bar-n">${x.v}</span></div>`).join('')}
+          </div>`:'<div class="empty" style="padding:28px">本期无文化 IP 命中</div>'}
+        </div>
       </div>
     </div>
 
     <div class="grid" style="grid-template-columns:1.4fr 1fr">
       <div class="card">
-        <div class="card-h"><h3>发稿节奏</h3><span class="sub">${esc(DATA.meta.start)} — ${esc(DATA.meta.end)}，峰值 ${maxDay} 篇/日</span></div>
-        <div class="card-b">${spark}
-          <div style="display:flex;justify-content:space-between;font-size:10.5px;color:var(--mut);margin-top:6px">
-            <span>${esc(DATA.meta.start)}</span><span>${esc(DATA.meta.end)}</span></div>
+        <div class="card-h"><h3>发稿节奏</h3><span class="sub">按日计 · 峰值 ${maxDay} 篇/日 · 日均 ${avgDay} 篇</span></div>
+        <div class="card-b">
+          <div class="rhythm">
+            <div class="rhythm-plot" style="grid-template-columns:repeat(${dayKeys.length},1fr)">
+              ${dayKeys.map(k=>{const v=days[k]||0;const h=v?Math.max(3,Math.round(v/maxDay*118)):2;
+                return `<div class="rb-col" title="${k} · ${v} 篇">
+                  <span class="rb-v">${v||''}</span>
+                  <div class="rb-bar${v&&v===maxDay?' peak':''}" style="height:${h}px"></div></div>`;}).join('')}
+            </div>
+            <div class="rhythm-axis" style="grid-template-columns:repeat(${dayKeys.length},1fr)">
+              ${dayKeys.map((k,i)=>{const show=(i%dayStep===0);
+                return `<span>${show?k.slice(5):''}</span>`;}).join('')}
+            </div>
+          </div>
+          <div class="chart-note">横轴为 ${esc(DATA.meta.start)} 至 ${esc(DATA.meta.end)} 每一天；竖列为当日计入篇数，朱砂为峰值日。</div>
         </div>
       </div>
       <div class="card">
