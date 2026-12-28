@@ -271,6 +271,16 @@ td.t a:hover{color:var(--navy3)}
 .opt-row{display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px dashed var(--line);font-size:12.5px}
 .opt-row:last-child{border-bottom:0}
 .opt-row .lab{flex:1;color:var(--ink)}
+.mchk{display:flex;flex-wrap:wrap;gap:6px;padding:2px 0 8px}
+.mchk label{display:inline-flex;align-items:center;gap:5px;border:1px solid var(--line);border-radius:4px;
+  padding:4px 9px;font-size:12px;color:var(--ink);cursor:pointer;background:#fff;user-select:none}
+.mchk label:hover{border-color:var(--navy3)}
+.mchk label.on{border-color:var(--navy3);background:#eef2f7;font-weight:600}
+.mchk input{width:13px;height:13px;accent-color:#17324f;margin:0}
+.mchk-bar{display:flex;gap:8px;align-items:center;font-size:11.5px;color:var(--mut);padding-bottom:6px}
+.mchk-bar button{border:1px solid var(--line);background:#fff;border-radius:4px;padding:3px 8px;
+  font-size:11.5px;color:var(--ink);cursor:pointer;font-family:inherit}
+.mchk-bar button:hover{border-color:var(--navy3)}
 .opt-row .hint{font-size:11px;color:var(--mut)}
 .preview-pane{background:#f2f1ec;border:1px solid var(--line);border-radius:12px;padding:18px;min-height:420px;
   display:flex;justify-content:center;align-items:flex-start;overflow:hidden}
@@ -474,7 +484,7 @@ let state = {
     keywords:['济宁','曲阜','尼山','微山湖','兖州','邹城','梁山','泗水','孔子'],
     sources:Object.keys(DATA.stats.reduce((o,s)=>(o[s.group]=1,o),{})),
     depth:'deep', shots:true, audit:true, douyin:true, manual:true},
-  rep:{fmt:'html', shots:false, strong:false, sort:'date', week:'w1', hook:'', xscope:'all', xwin:'all', cover:'济宁市涉央媒报道月度简报', sign:'齐鲁晚报·齐鲁壹点  康岩'},
+  rep:{fmt:'html', shots:false, strong:false, sort:'date', week:'w1', hook:'', xscope:'all', xwin:'all', xmedia:[], cover:'济宁市涉央媒报道月度简报', sign:'齐鲁晚报·齐鲁壹点  康岩'},
   lib:{q:'',media:'all',start:'',end:'',all:false,onlyOrig:false,onlySD:false,onlyDY:false,sort:'date'}
 };
 
@@ -1383,9 +1393,16 @@ function viewReport(){
                 <option value="central" ${r.xscope==='central'?'selected':''}>仅央媒（周报口径）</option>
                 <option value="provincial" ${r.xscope==='provincial'?'selected':''}>仅省级媒体</option>
                 <option value="counted" ${r.xscope==='counted'?'selected':''}>仅计入稿</option>
-                <optgroup label="单家媒体">
-                ${mediaList().map(m=>`<option value="media:${esc(m)}" ${r.xscope==='media:'+m?'selected':''}>${esc(m)}</option>`).join('')}
-                </optgroup></select></div>
+                <option value="custom" ${r.xscope==='custom'?'selected':''}>自选媒体（可多选）</option></select></div>
+              ${r.xscope==='custom'?`<div class="opt-row" style="display:block;border-bottom:1px dashed var(--line)">
+                <div class="mchk-bar"><span>选择媒体（已选 ${r.xmedia.length} 家${r.xmedia.length?'':'，未选时按全部'}）</span>
+                  <button type="button" id="xmAll">全选</button>
+                  <button type="button" id="xmCen">只选央媒</button>
+                  <button type="button" id="xmProv">只选省媒</button>
+                  <button type="button" id="xmNone">清空</button></div>
+                <div class="mchk">${mediaList().map(m=>`<label class="${r.xmedia.includes(m)?'on':''}">
+                  <input type="checkbox" data-xm="${esc(m)}" ${r.xmedia.includes(m)?'checked':''}>${esc(m)}</label>`).join('')}</div>
+              </div>`:''}
               <div class="opt-row"><span class="lab">时间范围</span>
               <select id="repXWin">
                 <option value="all" ${r.xwin==='all'?'selected':''}>全监测窗口　（${DATA.meta.start} 至 ${DATA.meta.end}）</option>
@@ -1459,7 +1476,7 @@ function fmtHint(k){
     word:'下载 .doc 文件，用 Word / WPS 打开后可继续增删与批注，标题样式已内置。',
     wechat:'点击生成后自动复制富文本，直接粘贴到公众号编辑器即可保留标题与排版。',
     weekly:'按所选周切窗，生成「一周央媒看济宁 | 标题」长图文：封面、导语、分媒体条目、数据观察。可选 HTML / PDF 打印 / 复制到公众号三种取用方式。',
-    xlsx:'导出 .xlsx 台账，体例对齐《济宁传播信息》表：实质相关（①②）在前、弱相关与零星提及在后并分节，央媒与省媒再分隔，自采稿优先。可按整体范围或单家媒体取表。本机监测服务在跑时按所选范围现算，否则下载线上预生成的全窗口版。'
+    xlsx:'导出 .xlsx 台账，体例对齐《济宁传播信息》表：实质相关（①②）在前、弱相关与零星提及在后并分节，央媒与省媒再分隔，自采稿优先。可按整体范围取表，也可勾选多家媒体合并成一份台账。本机监测服务在跑时按所选范围现算，否则下载线上预生成的全窗口版。'
   }[k];
 }
 function previewHTML(){
@@ -1483,7 +1500,7 @@ function previewHTML(){
   if(r.fmt==='xlsx'){
     const st=xlsStat(), [s,e]=xlsWindow();
     const scopeName={all:'央媒＋省媒',central:'仅央媒',provincial:'仅省媒',counted:'仅计入稿'}[r.xscope]
-      || (r.xscope.startsWith('media:')?r.xscope.slice(6):r.xscope);
+      || (r.xscope==='custom'?(r.xmedia.length?(r.xmedia.length<=3?r.xmedia.join('、'):r.xmedia.length+' 家媒体'):'全部媒体'):r.xscope);
     return `<div class="paper" style="max-width:340px">
       <h2 style="font-size:14px">济宁传播信息表</h2>
       <div class="meta">${s} — ${e}　${scopeName}</div>
@@ -1528,6 +1545,16 @@ binders.report = ()=>{
   const wsel=$('#repWeek'); if(wsel) wsel.onchange=e=>{r.week=e.target.value;switchView('report')};
   const hipt=$('#repHook'); if(hipt) hipt.oninput=e=>{r.hook=e.target.value};
   const xs=$('#repXScope'); if(xs) xs.onchange=e=>{r.xscope=e.target.value;switchView('report')};
+  $$('[data-xm]').forEach(c=>c.onchange=e=>{
+    const m=e.target.dataset.xm;
+    r.xmedia = e.target.checked ? [...new Set([...r.xmedia,m])] : r.xmedia.filter(x=>x!==m);
+    switchView('report');
+  });
+  const setM=v=>{r.xmedia=v;switchView('report')};
+  const bAll=$('#xmAll'); if(bAll) bAll.onclick=()=>setM(mediaList());
+  const bCen=$('#xmCen'); if(bCen) bCen.onclick=()=>setM(mediaList().filter(m=>D.A.some(a=>a.g===m&&a.pv!==1)));
+  const bProv=$('#xmProv'); if(bProv) bProv.onclick=()=>setM(mediaList().filter(m=>D.A.some(a=>a.g===m&&a.pv===1)));
+  const bNone=$('#xmNone'); if(bNone) bNone.onclick=()=>setM([]);
   const xw=$('#repXWin'); if(xw) xw.onchange=e=>{r.xwin=e.target.value;switchView('report')};
   $('#doPreview').onclick=()=>{$('#previewPane').innerHTML=previewHTML();toast('预览已刷新')};
   $('#doGen').onclick=()=>generateReport(r.fmt);
@@ -1615,6 +1642,11 @@ function mediaList(){
   const have=[...new Set(D.A.map(a=>a.g))];
   return order.filter(m=>have.includes(m)).concat(have.filter(m=>!order.includes(m)));
 }
+function xlsScope(){
+  const r=state.rep;
+  if(r.xscope!=='custom') return r.xscope;
+  return r.xmedia.length?'media:'+r.xmedia.join(','):'';
+}
 function xlsRows(){
   const r=state.rep, [s,e]=xlsWindow();
   let rows=D.A.filter(a=>{const d=(a.d||'').slice(0,10);return d>=s&&d<=e;})
@@ -1622,7 +1654,8 @@ function xlsRows(){
   if(r.xscope==='central') rows=rows.filter(a=>a.pv!==1);
   else if(r.xscope==='provincial') rows=rows.filter(a=>a.pv===1);
   else if(r.xscope==='counted') rows=rows.filter(a=>a.cn===1);
-  else if(r.xscope.startsWith('media:')){ const m=r.xscope.slice(6); rows=rows.filter(a=>a.g===m); }
+  const sc=xlsScope();
+  if(sc.startsWith('media:')){ const ms=sc.slice(6).split(','); rows=rows.filter(a=>ms.includes(a.g)); }
   return rows;
 }
 function xlsStat(){
@@ -1639,14 +1672,16 @@ function xlsStat(){
 async function genXlsx(){
   const r=state.rep, [s,e]=xlsWindow();
   const base = location.origin.startsWith('http://127.0.0.1') ? location.origin : 'http://127.0.0.1:8788';
-  const url = `${base}/api/export-xlsx?start=${s}&end=${e}&scope=${encodeURIComponent(r.xscope)}`;
+  const scope=xlsScope()||'all';
+  const url = `${base}/api/export-xlsx?start=${s}&end=${e}&scope=${encodeURIComponent(scope)}`;
   toast('正在生成传播信息表…');
   try{
     const ctl=new AbortController(); const t=setTimeout(()=>ctl.abort(), 12000);
     const resp=await fetch(url,{signal:ctl.signal}); clearTimeout(t);
     if(!resp.ok) throw new Error('服务返回 '+resp.status);
     const blob=await resp.blob();
-    const tag=r.xscope.startsWith('media:')?'_'+r.xscope.slice(6):'';
+    const ms=scope.startsWith('media:')?scope.slice(6).split(','):[];
+    const tag=ms.length?'_'+(ms.length<=2?ms.join('+'):ms.length+'家媒体'):'';
     downloadFile(`济宁传播信息_${s}至${e}${tag}.xlsx`, blob, blob.type);
     const st=xlsStat();
     toast(`已导出：${st.links} 条链接 / 合并 ${st.merged} 条`);
