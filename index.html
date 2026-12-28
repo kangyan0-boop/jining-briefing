@@ -1488,7 +1488,8 @@ function previewHTML(){
       ${XLS_CATS.map(c=>`<div class="rowt"><span>${c}</span><span>${st.cnt[c]}</span></div>`).join('')}
       <div style="margin-top:12px;font-size:9px;color:#888;line-height:1.7">
         同源多端口合并 ${st.merged} 条，其中计入 ${st.counted} 条；<br>
-        列含涉及地区、首发判定、是否计入与未计入原因，原文链接可点。
+        自采稿在前、转载在后；央媒与省媒分节排布。<br>
+        涉及地区只写济宁的县市区，原文链接可点。
       </div>
     </div>`;
   }
@@ -1581,7 +1582,6 @@ function briefingHTML(inline){
 const XQ_MAP = [['任城区',['任城']],['兖州区',['兖州']],['曲阜市',['曲阜','Qufu']],['邹城市',['邹城']],
   ['微山县',['微山']],['鱼台县',['鱼台']],['金乡县',['金乡']],['嘉祥县',['嘉祥']],['汶上县',['汶上']],
   ['泗水县',['泗水']],['梁山县',['梁山']],['太白湖新区',['太白湖']],['济宁高新区',['高新区']],['济宁经开区',['经开区']]];
-const IP_LIST = ['尼山','微山湖','南四湖','大运河','孔子博物馆','运河之都','孔子'];
 const XLS_CATS = ['①直接相关','②实质涉及','③弱相关','不相关','待核验'];
 function xlsCat(a){
   const ml=a.ml||'', mc=a.mc||'';
@@ -1597,8 +1597,7 @@ function xlsRegions(a){
   const terms=new Set([...(a.hit||[]), a.reg].filter(Boolean));
   const out=[];
   XQ_MAP.forEach(([label,keys])=>{ if(keys.some(k=>terms.has(k)||a.t.includes(k))) out.push(label); });
-  if(terms.has('济宁')||terms.has('济宁市')||a.t.includes('济宁')) out.push('济宁市');
-  IP_LIST.forEach(ip=>{ if((terms.has(ip)||a.t.includes(ip)) && !(ip==='孔子'&&out.includes('孔子博物馆'))) out.push(ip); });
+  if(!out.length && (terms.has('济宁')||terms.has('济宁市')||a.t.includes('济宁'))) out.push('济宁市');
   return [...new Set(out)].join('、');
 }
 function xlsWindow(){
