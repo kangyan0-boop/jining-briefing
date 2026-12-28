@@ -484,7 +484,7 @@ let state = {
     keywords:['济宁','曲阜','尼山','微山湖','兖州','邹城','梁山','泗水','孔子'],
     sources:Object.keys(DATA.stats.reduce((o,s)=>(o[s.group]=1,o),{})),
     depth:'deep', shots:true, audit:true, douyin:true, manual:true},
-  rep:{fmt:'html', shots:false, strong:false, sort:'date', week:'w1', hook:'', xscope:'all', xwin:'all', xmedia:[], cover:'济宁市涉央媒报道月度简报', sign:'齐鲁晚报·齐鲁壹点  康岩'},
+  rep:{fmt:'html', shots:false, strong:false, sort:'date', week:'w1', hook:'', xscope:'all', xmedia:[], win:'all', from:DATA.meta.start, to:DATA.meta.end, cover:'济宁市涉央媒报道月度简报', sign:'齐鲁晚报·齐鲁壹点  康岩'},
   lib:{q:'',media:'all',start:'',end:'',all:false,onlyOrig:false,onlySD:false,onlyDY:false,sort:'date'}
 };
 
@@ -1221,11 +1221,27 @@ function weekOptions(){
 }
 function weekLabel(o){
   const md=d=>`${parseInt(d.slice(5,7))}月${parseInt(d.slice(8,10))}日`;
+  if(o.k==='custom') return `自定义窗口　${md(o.from)}—${md(o.to)}`;
+  if(o.k==='all') return `全监测窗口　${md(o.from)}—${md(o.to)}`;
   return `第${o.k.slice(1)}周　${md(o.from)}—${md(o.to)}`;
 }
+/* 简报统一取数窗口：全窗口 / 按周 / 自定义起止 */
+function repWindow(){
+  const r=state.rep;
+  if(r.win==='custom'){
+    let a=r.from||DATA.meta.start, b=r.to||DATA.meta.end;
+    if(a>b){ const t=a; a=b; b=t; }
+    return [a,b];
+  }
+  if(r.win==='week'){ const o=weekOptions().find(x=>x.k===r.week)||weekOptions()[0]; return [o.from,o.to]; }
+  return [DATA.meta.start, DATA.meta.end];
+}
 function currentWeek(){
+  const r=state.rep;
+  if(r.win==='custom'){ const [a,b]=repWindow(); return {k:'custom', from:a, to:b}; }
+  if(r.win!=='week') return {k:'all', from:DATA.meta.start, to:DATA.meta.end};
   const ws=weekOptions();
-  return ws.find(o=>o.k===state.rep.week) || ws[0];
+  return ws.find(o=>o.k===r.week) || ws[0];
 }
 function weekRows(o){
   // 周报口径：只取七大央媒「点名济宁」计入稿；省媒（大众日报/齐鲁晚报/山东台）与未计入稿一律不进周报
@@ -1356,7 +1372,8 @@ footer .note{margin-top:12px;font-size:12.5px;color:#6b7684;line-height:1.9}
 }
 
 function pickArticles(){
-  let rows=[...D.C];
+  const [ws,we]=repWindow();
+  let rows=D.C.filter(a=>{const d=(a.d||'').slice(0,10);return d>=ws&&d<=we;});
   const r=state.rep;
   if(r.strong) rows=rows.filter(a=>!(a.mi||'').includes('仅提及'));
   rows.sort((a,b)=> r.sort==='date'? b.d.localeCompare(a.d) : a.g.localeCompare(b.g));
@@ -1387,6 +1404,23 @@ function viewReport(){
         <div class="card">
           <div class="card-h"><h3>内容选项</h3></div>
           <div class="card-b">
+            <div class="opt-row"><span class="lab">时间范围</span>
+              <select id="repWin">
+                <option value="all" ${r.win==='all'?'selected':''}>全监测窗口　（${DATA.meta.start} 至 ${DATA.meta.end}）</option>
+                <option value="week" ${r.win==='week'?'selected':''}>按周切窗</option>
+                <option value="custom" ${r.win==='custom'?'selected':''}>自定义起止</option></select></div>
+            ${r.win==='week'?`<div class="opt-row"><span class="lab">选择周次</span>
+              <select id="repWeek">${weekOptions().map(o=>`<option value="${o.k}" ${r.week===o.k?'selected':''}>${weekLabel(o)}　（${o.from} 至 ${o.to}）</option>`).join('')}</select></div>`:''}
+            ${r.win==='custom'?`<div class="opt-row"><span class="lab">自定义窗口<span class="hint">（库内 ${DATA.meta.start} 至 ${DATA.meta.end}，超出部分需先监测）</span></span>
+              <span style="display:flex;align-items:center;gap:6px">
+                <input type="date" id="repFrom" value="${esc(r.from)}">
+                <span style="color:var(--mut)">至</span>
+                <input type="date" id="repTo" value="${esc(r.to)}"></span></div>
+              <div class="opt-row"><span class="lab">快捷区间</span>
+                <span class="mchk-bar" style="padding:0">
+                  <button type="button" id="rw7">近 7 天</button>
+                  <button type="button" id="rw14">近 14 天</button>
+                  <button type="button" id="rwMonth">整个监测窗口</button></span></div>`:''}
             ${r.fmt==='xlsx'?`<div class="opt-row"><span class="lab">收录范围</span>
               <select id="repXScope">
                 <option value="all" ${r.xscope==='all'?'selected':''}>全部（央媒＋省媒）</option>
@@ -1402,16 +1436,8 @@ function viewReport(){
                   <button type="button" id="xmNone">清空</button></div>
                 <div class="mchk">${mediaList().map(m=>`<label class="${r.xmedia.includes(m)?'on':''}">
                   <input type="checkbox" data-xm="${esc(m)}" ${r.xmedia.includes(m)?'checked':''}>${esc(m)}</label>`).join('')}</div>
-              </div>`:''}
-              <div class="opt-row"><span class="lab">时间范围</span>
-              <select id="repXWin">
-                <option value="all" ${r.xwin==='all'?'selected':''}>全监测窗口　（${DATA.meta.start} 至 ${DATA.meta.end}）</option>
-                <option value="week" ${r.xwin==='week'?'selected':''}>按周切窗</option></select></div>
-              ${r.xwin==='week'?`<div class="opt-row"><span class="lab">选择周次</span>
-                <select id="repWeek">${weekOptions().map(o=>`<option value="${o.k}" ${r.week===o.k?'selected':''}>${weekLabel(o)}　（${o.from} 至 ${o.to}）</option>`).join('')}</select></div>`:''}`:''}
-            ${r.fmt==='weekly'?`<div class="opt-row"><span class="lab">周报周期<span class="hint">（按 7 天切窗）</span></span>
-              <select id="repWeek">${weekOptions().map(o=>`<option value="${o.k}" ${r.week===o.k?'selected':''}>${weekLabel(o)}　（${o.from} 至 ${o.to}）</option>`).join('')}</select></div>
-              <div class="opt-row"><span class="lab">周报副题<span class="hint">（「一周央媒看济宁 | ___」留空则自动）</span></span>
+              </div>`:''}`:''}
+            ${r.fmt==='weekly'?`<div class="opt-row"><span class="lab">周报副题<span class="hint">（「一周央媒看济宁 | ___」留空则自动）</span></span>
                 <input type="text" id="repHook" value="${esc(r.hook||'')}" placeholder="如：运河两岸，好品成账" style="width:260px"></div>`:''}
             ${r.fmt==='xlsx'?'':`<div class="opt-row"><span class="lab">简报标题</span>
               <input type="text" id="repCover" value="${esc(r.cover)}" style="width:260px"></div>
@@ -1527,7 +1553,7 @@ function previewHTML(){
   const top=rows.slice(0,7);
   return `<div class="paper">
     <h2>${esc(r.cover)}</h2>
-    <div class="meta">${esc(DATA.meta.start)} — ${esc(DATA.meta.end)}　收录 ${rows.length} 篇</div>
+    <div class="meta">${esc(repWindow()[0])} — ${esc(repWindow()[1])}　收录 ${rows.length} 篇</div>
     ${top.map(a=>`<div class="rowt"><span>${esc(a.g)}｜${esc(a.t).slice(0,18)}</span><span style="color:#999">${esc(d2(a.d).slice(5))}</span></div>`).join('')}
     <div style="margin-top:14px;font-size:9px;color:#888;line-height:1.6">
       <b>一、总体情况</b><br>本期共监测到央媒涉济宁报道 ${rows.length} 篇，覆盖 ${Object.keys(D.A.reduce((o,a)=>(o[a.g]=1,o),{})).length} 家中央主要媒体。
@@ -1537,7 +1563,11 @@ function previewHTML(){
 }
 binders.report = ()=>{
   const r=state.rep;
-  $$('[data-fmt]').forEach(c=>c.onclick=()=>{r.fmt=c.dataset.fmt;switchView('report')});
+  $$('[data-fmt]').forEach(c=>c.onclick=()=>{
+    r.fmt=c.dataset.fmt;
+    if(r.fmt==='weekly'&&r.win==='all') r.win='week';
+    switchView('report');
+  });
   const cv=$('#repCover'); if(cv) cv.oninput=e=>{r.cover=e.target.value};
   const sg=$('#repSign'); if(sg) sg.oninput=e=>{r.sign=e.target.value};
   const stg=$('#repStrong'); if(stg) stg.onchange=e=>{r.strong=e.target.checked;switchView('report')};
@@ -1555,7 +1585,13 @@ binders.report = ()=>{
   const bCen=$('#xmCen'); if(bCen) bCen.onclick=()=>setM(mediaList().filter(m=>D.A.some(a=>a.g===m&&a.pv!==1)));
   const bProv=$('#xmProv'); if(bProv) bProv.onclick=()=>setM(mediaList().filter(m=>D.A.some(a=>a.g===m&&a.pv===1)));
   const bNone=$('#xmNone'); if(bNone) bNone.onclick=()=>setM([]);
-  const xw=$('#repXWin'); if(xw) xw.onchange=e=>{r.xwin=e.target.value;switchView('report')};
+  const wn=$('#repWin'); if(wn) wn.onchange=e=>{r.win=e.target.value;switchView('report')};
+  const rf=$('#repFrom'); if(rf) rf.onchange=e=>{r.from=e.target.value;switchView('report')};
+  const rt=$('#repTo'); if(rt) rt.onchange=e=>{r.to=e.target.value;switchView('report')};
+  const setWin=(a,b)=>{r.win='custom';r.from=a;r.to=b;switchView('report')};
+  const q7=$('#rw7'); if(q7) q7.onclick=()=>setWin(dayAdd(DATA.meta.end,-6),DATA.meta.end);
+  const q14=$('#rw14'); if(q14) q14.onclick=()=>setWin(dayAdd(DATA.meta.end,-13),DATA.meta.end);
+  const qm=$('#rwMonth'); if(qm) qm.onclick=()=>setWin(DATA.meta.start,DATA.meta.end);
   $('#doPreview').onclick=()=>{$('#previewPane').innerHTML=previewHTML();toast('预览已刷新')};
   $('#doGen').onclick=()=>generateReport(r.fmt);
 };
@@ -1580,7 +1616,7 @@ function briefingHTML(inline){
        <p style="text-align:center;color:#888;font-size:13px;margin:0 0 22px">${esc(DATA.meta.month)}</p>`
     : `<h1 style="font-family:'Noto Serif SC',serif;font-size:26px;text-align:center;color:#0e2742;margin:0 0 10px">${esc(r.cover)}</h1>
        <p style="text-align:center;color:#777;font-size:13px;margin:0 0 26px;padding-bottom:14px;border-bottom:2px solid #c8a154">
-       监测周期 ${esc(DATA.meta.start)} — ${esc(DATA.meta.end)}　·　收录 ${rows.length} 篇</p>`;
+       监测周期 ${esc(repWindow()[0])} — ${esc(repWindow()[1])}　·　收录 ${rows.length} 篇</p>`;
   const secTitle = t => inline
     ? `<h3 style="font-size:17px;color:#0e2742;margin:24px 0 10px;padding-left:10px;border-left:4px solid #c8a154">${t}</h3>`
     : `<h2 style="font-size:18px;color:#0e2742;margin:26px 0 10px;padding-left:10px;border-left:4px solid #c8a154">${t}</h2>`;
@@ -1631,11 +1667,7 @@ function xlsRegions(a){
   if(!out.length && (terms.has('济宁')||terms.has('济宁市')||a.t.includes('济宁'))) out.push('济宁市');
   return [...new Set(out)].join('、');
 }
-function xlsWindow(){
-  const r=state.rep;
-  if(r.fmt==='xlsx'&&r.xwin==='week'){ const o=currentWeek(); return [o.from,o.to]; }
-  return [DATA.meta.start, DATA.meta.end];
-}
+function xlsWindow(){ return repWindow(); }
 function mediaList(){
   const order=['人民日报','新华社','中央广播电视总台','光明日报','经济日报','中国新闻社','中国日报',
                '大众日报','齐鲁晚报','山东广播电视台','待核验线索'];
