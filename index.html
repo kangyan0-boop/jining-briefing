@@ -442,8 +442,15 @@ function fmtNum(n){return (n||0).toLocaleString('zh-CN')}
 const d2 = s => (s||'').slice(0,10);
 
 /* ================= 派生统计 ================= */
-function derive(){
-  const A = DATA.articles;
+const pad2 = n => String(n).padStart(2,'0');
+function todayStr(){ const n=new Date(); return `${n.getFullYear()}-${pad2(n.getMonth()+1)}-${pad2(n.getDate())}`; }
+function monthFirst(){ return todayStr().slice(0,8)+'01'; }
+function dayCount(a,b){
+  const t=new Date(a+'T00:00:00Z'), e=new Date(b+'T00:00:00Z');
+  return Math.max(1, Math.round((e-t)/86400000)+1);
+}
+function derive(win){
+  const A = win ? DATA.articles.filter(a=>{const d=d2(a.d); return d && d>=win[0] && d<=win[1];}) : DATA.articles;
   const C = A.filter(a=>a.cn===1 && a.pv!==1);
   const groups = {}; C.forEach(a=>groups[a.g]=(groups[a.g]||0)+1);
   const county = {}; 
@@ -485,8 +492,35 @@ let state = {
     sources:Object.keys(DATA.stats.reduce((o,s)=>(o[s.group]=1,o),{})),
     depth:'deep', shots:true, audit:true, douyin:true, manual:true},
   rep:{fmt:'html', shots:false, strong:false, sort:'date', week:'w1', hook:'', xscope:'all', xmedia:[], win:'all', from:DATA.meta.start, to:DATA.meta.end, cover:'济宁市涉央媒报道月度简报', sign:'齐鲁晚报·齐鲁壹点  康岩'},
-  lib:{q:'',media:'all',start:'',end:'',all:false,onlyOrig:false,onlySD:false,onlyDY:false,sort:'date'}
+  lib:{q:'',media:'all',start:'',end:'',all:false,onlyOrig:false,onlySD:false,onlyDY:false,sort:'date'},
+  ov:{mode:'mtd', from:monthFirst(), to:todayStr(), stamp:''}
 };
+/* 概览取数窗口：默认当月 1 号 → 打开页面当日；可自定义或回看库内全窗口 */
+function ovWindow(){
+  const o=state.ov;
+  if(o.mode==='lib') return [DATA.meta.start, DATA.meta.end];
+  if(o.mode==='custom'){
+    let a=o.from||DATA.meta.start, b=o.to||todayStr();
+    if(a>b){ const t=a; a=b; b=t; }
+    return [a,b];
+  }
+  return [monthFirst(), todayStr()];
+}
+function ovTitle(a,b){
+  const y=a.slice(0,4), m=Number(a.slice(5,7));
+  if(a.slice(0,7)===b.slice(0,7)) return `${y}年${m}月监测概览`;
+  return `${y}年${m}月—${Number(b.slice(5,7))}月监测概览`;
+}
+function ovModeLabel(){
+  return {mtd:'本月至今', custom:'自定义起止', lib:'库内全窗口'}[state.ov.mode]||'本月至今';
+}
+function rerenderOverview(){
+  if(state.view!=='overview') return;
+  const y=window.scrollY;
+  $('#view').innerHTML = viewOverview();
+  if(binders.overview) binders.overview();
+  window.scrollTo({top:y,behavior:'instant'});
+}
 
 function renderNav(){
   $('#nav').innerHTML = VIEWS.map((v,i)=>{
@@ -506,13 +540,20 @@ function switchView(id){
   const el=$('#view');
   el.innerHTML = ({overview:viewOverview,newtask:viewNewTask,pipeline:viewPipeline,library:viewLibrary,report:viewReport})[id]();
   if(binders[id]) binders[id]();
+  if(id!=='overview'){ const tw=$('#topWin'); if(tw) tw.textContent=`${DATA.meta.start} — ${DATA.meta.end}`; }
   window.scrollTo({top:0,behavior:'instant'});
 }
 const binders={};
 
 /* ================= 视图：概览 ================= */
 function viewOverview(){
-  const {A,C,groups,county,days,orig,origAll,reprint,sd,dy,mention,head,prov,pvOrig,PVG}=D;
+  const [OS,OE]=ovWindow();
+  const OD=derive([OS,OE]);
+  const {A,C,groups,county,days,orig,origAll,reprint,sd,dy,mention,head,prov,pvOrig,PVG}=OD;
+  const nDays=dayCount(OS,OE);
+  const beyond = OE>DATA.meta.end ? dayCount(DATA.meta.end,OE)-1 : 0;
+  state.ov.stamp = new Date().toTimeString().slice(0,5);
+  state.ov._last = OE;
   const mediaOrder = DATA.stats.map(s=>s.group);
   const maxG = Math.max(...Object.values(groups),1);
   // 11 个县市区 + 3 个功能区，按行政序列固定
@@ -530,9 +571,9 @@ function viewOverview(){
   const ipMax = Math.max(...ipList.map(x=>x.v),1);
   // 连续日期序列（含无稿日），横轴按天铺满
   const dayKeys = (()=>{
-    const [y,m,d]=DATA.meta.start.split('-').map(Number);
+    const [y,m,d]=OS.split('-').map(Number);
     const out=[]; const t=new Date(Date.UTC(y,m-1,d));
-    const end=new Date(DATA.meta.end+'T00:00:00Z');
+    const end=new Date(OE+'T00:00:00Z');
     while(t<=end){ out.push(t.toISOString().slice(0,10)); t.setUTCDate(t.getUTCDate()+1); }
     return out;
   })();
@@ -555,14 +596,32 @@ function viewOverview(){
   <div class="grid" style="grid-template-columns:1fr;gap:16px">
     <div style="display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap">
       <div>
-        <h2 class="serif" style="font-size:22px;font-weight:600;color:var(--ink);letter-spacing:0">${esc(DATA.meta.month)}监测概览</h2>
-        <div style="font-size:11.5px;color:var(--mut);margin-top:4px">数据生成于 ${esc(DATA.meta.generated)} · 库内 ${A.length} 篇</div>
+        <h2 class="serif" style="font-size:22px;font-weight:600;color:var(--ink);letter-spacing:0">${esc(ovTitle(OS,OE))}</h2>
+        <div style="font-size:11.5px;color:var(--mut);margin-top:4px">
+          ${esc(OS)} — ${esc(OE)}　${nDays} 天 · ${esc(ovModeLabel())} · 窗口内 ${A.length} 篇 · 刷新于 ${esc(state.ov.stamp)}</div>
+      </div>
+      <div style="margin-left:auto;display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+        <label style="font-size:11.5px;color:var(--mut)">监测时间</label>
+        <select id="ovMode" class="inp" style="width:auto;min-width:132px">
+          <option value="mtd" ${state.ov.mode==='mtd'?'selected':''}>本月至今（默认）</option>
+          <option value="custom" ${state.ov.mode==='custom'?'selected':''}>自定义起止</option>
+          <option value="lib" ${state.ov.mode==='lib'?'selected':''}>库内全窗口</option>
+        </select>
+        ${state.ov.mode==='custom'?`
+          <input type="date" id="ovFrom" class="inp" style="width:auto" value="${esc(state.ov.from)}">
+          <span style="color:var(--mut);font-size:12px">至</span>
+          <input type="date" id="ovTo" class="inp" style="width:auto" value="${esc(state.ov.to)}">`:''}
+        <button class="btn sm" id="ovMtd" title="回到当月 1 号至今天">本月至今</button>
+        <button class="btn sm" id="ov7" title="最近 7 天">近 7 天</button>
+        <button class="btn sm" id="ovRefresh" title="按当前时间重新取数">↻ 刷新</button>
       </div>
     </div>
+    ${beyond>0?`<div style="font-size:11.5px;color:#8a5b00;background:#fff8e8;border:1px solid #f0dcae;border-radius:8px;padding:8px 12px;line-height:1.7">
+      窗口已按当前日期铺到 ${esc(OE)}；库内快照最新稿为 ${esc(DATA.meta.end)}，其后 ${beyond} 天尚无采集数据，图表按 0 显示。到「新建监测」补跑最新日期即可填上。</div>`:''}
 
     <div class="kpis">
       <div class="kpi"><div class="lab">点名济宁（计入）</div><div class="num">${C.length}<small>篇</small></div>
-        <div class="meta">库内共 ${A.length} 篇 · 未点名/供稿/重复已剔除</div></div>
+        <div class="meta">窗口内共 ${A.length} 篇 · 未点名/供稿/重复已剔除</div></div>
       <div class="kpi"><div class="lab">有稿央媒</div><div class="num">${Object.keys(groups).length}<small>/ 7 家</small></div>
         <div class="meta">标题点名 ${head} 篇 · 正文点名 ${mention} 篇</div></div>
       <div class="kpi"><div class="lab">首发原创</div><div class="num">${orig}<small>篇</small></div>
@@ -644,7 +703,7 @@ function viewOverview(){
                 return `<span>${show?k.slice(5):''}</span>`;}).join('')}
             </div>
           </div>
-          <div class="chart-note">横轴为 ${esc(DATA.meta.start)} 至 ${esc(DATA.meta.end)} 每一天；竖列为当日计入篇数，朱砂为峰值日。</div>
+          <div class="chart-note">横轴为 ${esc(OS)} 至 ${esc(OE)} 每一天；竖列为当日计入篇数，朱砂为峰值日。</div>
         </div>
       </div>
       <div class="card">
@@ -674,6 +733,58 @@ function viewOverview(){
       </div></div>
     </div>
   </div>`;
+}
+
+binders.overview = ()=>{
+  const [OS,OE]=ovWindow();
+  const tw=$('#topWin'); if(tw) tw.textContent = `${OS} — ${OE}`;
+  const setWin=(mode,from,to)=>{
+    state.ov.mode=mode;
+    if(from) state.ov.from=from;
+    if(to) state.ov.to=to;
+    rerenderOverview();
+  };
+  const md=$('#ovMode'); if(md) md.onchange=e=>{
+    const v=e.target.value;
+    if(v==='custom'){ const [a,b]=ovWindow(); setWin('custom',a,b); }
+    else setWin(v);
+  };
+  const f=$('#ovFrom'), t=$('#ovTo');
+  if(f) f.onchange=e=>setWin('custom', e.target.value||state.ov.from, state.ov.to);
+  if(t) t.onchange=e=>setWin('custom', state.ov.from, e.target.value||state.ov.to);
+  const b1=$('#ovMtd'); if(b1) b1.onclick=()=>setWin('mtd', monthFirst(), todayStr());
+  const b7=$('#ov7'); if(b7) b7.onclick=()=>{
+    const e=new Date(); const a=new Date(e.getTime()-6*86400000);
+    const iso=x=>`${x.getFullYear()}-${pad2(x.getMonth()+1)}-${pad2(x.getDate())}`;
+    setWin('custom', iso(a), iso(e));
+  };
+  const br=$('#ovRefresh'); if(br) br.onclick=()=>refreshOverview(true);
+};
+/* 实时刷新：默认窗口跟着当天走；本机服务在跑时顺带拉最新库 */
+async function refreshOverview(pull){
+  if(state.ov.mode==='mtd'){ state.ov.from=monthFirst(); state.ov.to=todayStr(); }
+  if(pull){
+    try{
+      const r=await fetch('output/data.json?t='+Date.now(),{cache:'no-store'});
+      if(r.ok){
+        const raw=await r.json();
+        if(raw && raw.articles && raw.meta){ applyData(raw); toast(`已拉取最新库：${DATA.articles.length} 篇`); }
+      }
+    }catch(e){ /* 线上静态版无本地服务，按快照重算 */ }
+  }
+  rerenderOverview();
+}
+function applyData(raw){
+  DATA.meta=raw.meta; DATA.stats=raw.stats||DATA.stats;
+  DATA.articles=(raw.articles||[]).map(a=>({id:a.id,g:a.group,t:a.title,u:a.url,d:a.pubtime,
+    ch:a.channel||'',src:a.source_name||'',og:a.originality||'',mi:a.match_in||'',ft:a.fulltext_len||0,
+    io:a.is_original?1:0,cn:a.counted?1:0,ml:a.mention_level||'',rk:a.origin_kind||'',
+    sm:(a.summary||'').replace(/\s+/g,' ').slice(0,110),
+    hit:(a.hits||[]).map(h=>String(h.term||'').replace(/（.+?）/g,'')).slice(0,6),
+    srcm:a.source_media||'',plat:a.platform||'',img:a.image||'',
+    mc:a.merge_count||1,dup:a.dup_of||'',reg:a.regions||''}));
+  D=derive();
+  const sw=$('#sideWin'); if(sw) sw.textContent=`${DATA.meta.start.slice(5)} — ${DATA.meta.end.slice(5)}`;
 }
 
 /* ================= 视图：新建监测 ================= */
@@ -1843,6 +1954,14 @@ function boot(){
   var njs=document.getElementById('nojs');
   if(njs) njs.style.display='none';
   document.body.className+=' ready';
+
+  // 概览实时刷新：跨天自动跟随，切回页面即重算
+  setInterval(()=>{
+    if(state.view==='overview' && state.ov.mode==='mtd' && state.ov._last!==todayStr()) refreshOverview(false);
+  }, 60000);
+  document.addEventListener('visibilitychange',()=>{
+    if(!document.hidden && state.view==='overview' && state.ov.mode==='mtd' && state.ov._last!==todayStr()) refreshOverview(false);
+  });
 
   // 导入 data.json 刷新
   $('#importFile').onchange=e=>{
